@@ -1,0 +1,171 @@
+{
+  "name": "codemaiden-vscode",
+  "displayName": "CodeMaiden",
+  "description": "Code cleanup, reorganizing, and formatting — inspired by the original CodeMaiden for Visual Studio",
+  "version": "0.1.0",
+  "publisher": "codemaiden",
+  "engines": { "vscode": "^1.74.0" },
+  "categories": ["Formatters", "Other"],
+  "icon": "media/icon.png",
+  "activationEvents": ["onStartupFinished"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/codemaiden/codemaiden-vscode"
+  },
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "codemaiden.cleanupDocument",
+        "title": "CodeMaiden: Cleanup Document",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "codemaiden.cleanupAllDocuments",
+        "title": "CodeMaiden: Cleanup All Open Documents"
+      },
+      {
+        "command": "codemaiden.sortImports",
+        "title": "CodeMaiden: Sort Imports"
+      },
+      {
+        "command": "codemaiden.removeUnusedImports",
+        "title": "CodeMaiden: Remove Unused Imports (requires language server)"
+      },
+      {
+        "command": "codemaiden.joinLines",
+        "title": "CodeMaiden: Join Lines"
+      },
+      {
+        "command": "codemaiden.sortLines",
+        "title": "CodeMaiden: Sort Selected Lines"
+      },
+      {
+        "command": "codemaiden.toggleAutoCleanupOnSave",
+        "title": "CodeMaiden: Toggle Auto Cleanup on Save"
+      },
+      {
+        "command": "codemaiden.openSettings",
+        "title": "CodeMaiden: Open Settings"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "codemaiden.cleanupDocument",
+          "group": "1_modification",
+          "when": "editorTextFocus"
+        },
+        {
+          "command": "codemaiden.joinLines",
+          "group": "1_modification",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "codemaiden.sortLines",
+          "group": "1_modification",
+          "when": "editorHasSelection"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "codemaiden.cleanupDocument",
+          "group": "navigation",
+          "when": "editorTextFocus"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "codemaiden.cleanupDocument",
+        "key": "ctrl+m ctrl+f",
+        "mac": "cmd+m cmd+f",
+        "when": "editorTextFocus"
+      },
+      {
+        "command": "codemaiden.joinLines",
+        "key": "ctrl+m ctrl+j",
+        "mac": "cmd+m cmd+j",
+        "when": "editorTextFocus"
+      },
+      {
+        "command": "codemaiden.sortLines",
+        "key": "ctrl+m ctrl+s",
+        "mac": "cmd+m cmd+s",
+        "when": "editorHasSelection"
+      }
+    ],
+    "configuration": {
+      "title": "CodeMaiden",
+      "properties": {
+        "codemaiden.autoCleanupOnSave": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically run cleanup when saving a file."
+        },
+        "codemaiden.cleaning.removeTrailingWhitespace": {
+          "type": "boolean",
+          "default": true,
+          "description": "Remove trailing whitespace from lines."
+        },
+        "codemaiden.cleaning.ensureFinalNewline": {
+          "type": "boolean",
+          "default": true,
+          "description": "Ensure file ends with a single newline."
+        },
+        "codemaiden.cleaning.removeMultipleBlankLines": {
+          "type": "boolean",
+          "default": true,
+          "description": "Reduce consecutive blank lines to a single blank line."
+        },
+        "codemaiden.cleaning.maxConsecutiveBlankLines": {
+          "type": "number",
+          "default": 1,
+          "minimum": 1,
+          "maximum": 5,
+          "description": "Maximum number of consecutive blank lines to allow."
+        },
+        "codemaiden.cleaning.sortImports": {
+          "type": "boolean",
+          "default": false,
+          "description": "Sort import statements alphabetically during cleanup."
+        },
+        "codemaiden.cleaning.languages": {
+          "type": "array",
+          "default": [
+            "typescript", "javascript", "typescriptreact", "javascriptreact",
+            "csharp", "python", "java", "go", "rust", "cpp", "c",
+            "html", "css", "scss", "less", "json", "xml", "yaml", "markdown"
+          ],
+          "description": "Languages to apply cleanup to."
+        },
+        "codemaiden.fileHeader.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Insert or replace a file header comment."
+        },
+        "codemaiden.fileHeader.template": {
+          "type": "string",
+          "default": "// File: {filename}\n// Created: {date}\n",
+          "description": "File header template. Supports {filename}, {date}, {year}, {author}."
+        },
+        "codemaiden.fileHeader.author": {
+          "type": "string",
+          "default": "",
+          "description": "Author name used in file header template."
+        }
+      }
+    },
+    "statusBar": []
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "devDependencies": {
+    "@types/node": "^18.0.0",
+    "@types/vscode": "^1.74.0",
+    "typescript": "^5.0.0"
+  }
+}
