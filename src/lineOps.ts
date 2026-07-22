@@ -16,15 +16,10 @@ export async function joinLines(editor: vscode.TextEditor): Promise<void> {
         const nextLine = document.lineAt(line.lineNumber + 1);
         const joinRange = new vscode.Range(
           line.range.end,
-          nextLine.range.start
+          nextLine.range.end
         );
         const nextTrimmed = nextLine.text.trimStart();
         editBuilder.replace(joinRange, nextTrimmed ? ' ' + nextTrimmed : '');
-        // Delete next line
-        editBuilder.delete(new vscode.Range(
-          new vscode.Position(nextLine.lineNumber, nextLine.text.length),
-          new vscode.Position(nextLine.lineNumber + 1, 0)
-        ));
       } else {
         // Selection: collapse all selected lines into one
         const startLine = selection.start.line;

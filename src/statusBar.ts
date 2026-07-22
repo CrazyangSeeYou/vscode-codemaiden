@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 
 export class StatusBarManager {
   private readonly item: vscode.StatusBarItem;
-  private autoCleanup = false;
+  private autoCleanup = true;
 
   constructor(context: vscode.ExtensionContext) {
     this.item = vscode.window.createStatusBarItem(
@@ -13,7 +13,7 @@ export class StatusBarManager {
     context.subscriptions.push(this.item);
     this.autoCleanup = vscode.workspace
       .getConfiguration('codemaiden')
-      .get('autoCleanupOnSave', false);
+      .get('autoCleanupOnSave', true);
     this.refresh();
     this.item.show();
   }
@@ -35,7 +35,7 @@ export class StatusBarManager {
   syncFromConfig(): void {
     this.autoCleanup = vscode.workspace
       .getConfiguration('codemaiden')
-      .get('autoCleanupOnSave', false);
+      .get('autoCleanupOnSave', true);
     this.refresh();
   }
 

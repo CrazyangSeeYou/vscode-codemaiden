@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 
 export interface CleanupOptions {
+  formatDocument: boolean;
   removeTrailingWhitespace: boolean;
   ensureFinalNewline: boolean;
   removeMultipleBlankLines: boolean;
@@ -13,9 +14,10 @@ export interface CleanupOptions {
   };
 }
 
-export function getCleanupOptions(): CleanupOptions {
-  const cfg = vscode.workspace.getConfiguration('codemaiden');
+export function getCleanupOptions(document?: vscode.TextDocument): CleanupOptions {
+  const cfg = vscode.workspace.getConfiguration('codemaiden', document?.uri);
   return {
+    formatDocument: cfg.get('cleaning.formatDocument', true),
     removeTrailingWhitespace: cfg.get('cleaning.removeTrailingWhitespace', true),
     ensureFinalNewline: cfg.get('cleaning.ensureFinalNewline', true),
     removeMultipleBlankLines: cfg.get('cleaning.removeMultipleBlankLines', true),
@@ -35,16 +37,19 @@ export function getCleanupOptions(): CleanupOptions {
  */
 export function buildCleanupEdits(
   document: vscode.TextDocument,
-  options: CleanupOptions
+  options: CleanupOptions,
+  sourceText: string = document.getText()
 ): vscode.TextEdit[] {
   const edits: vscode.TextEdit[] = [];
+  const originalText = document.getText();
   const fullRange = new vscode.Range(
     document.positionAt(0),
-    document.positionAt(document.getText().length)
+    document.positionAt(originalText.length)
   );
 
-  let text = document.getText();
-  let changed = false;
+  let text = sourceText;
+  let changed = sourceText !== originalText;
+  const eol = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
 
   // ── 1. Remove trailing whitespace ──────────────────────────────────────
   if (options.removeTrailingWhitespace) {
@@ -55,17 +60,16 @@ export function buildCleanupEdits(
   // ── 2. Collapse consecutive blank lines ────────────────────────────────
   if (options.removeMultipleBlankLines) {
     const max = options.maxConsecutiveBlankLines;
-    // Build a regex that matches more than `max` consecutive newlines
-    // e.g. max=1 → collapse 3+ newlines → 2 newlines (one blank line)
-    const blankPattern = new RegExp(`(\r?\n)([ \t]*\r?\n){${max},}`, 'g');
-    const replacement = '$1' + '\n'.repeat(max);
+    // A single blank line is represented by two consecutive line endings.
+    const blankPattern = new RegExp(`(?:[ \\t]*\\r?\\n){${max + 1},}`, 'g');
+    const replacement = eol.repeat(max + 1);
     const cleaned = text.replace(blankPattern, replacement);
     if (cleaned !== text) { text = cleaned; changed = true; }
   }
 
   // ── 3. Sort imports (language-aware) ───────────────────────────────────
   if (options.sortImports) {
-    const sorted = sortImports(text, document.languageId);
+    const sorted = sortImports(text, document.languageId, eol);
     if (sorted !== text) { text = sorted; changed = true; }
   }
 
@@ -78,11 +82,11 @@ export function buildCleanupEdits(
   // ── 5. Ensure final newline ────────────────────────────────────────────
   if (options.ensureFinalNewline) {
     if (!text.endsWith('\n')) {
-      text = text + '\n';
+      text = text + eol;
       changed = true;
     } else {
       // Also remove multiple trailing newlines (leave exactly one)
-      const trimmed = text.replace(/(\r?\n)+$/, '\n');
+      const trimmed = text.replace(/(\r?\n)+$/, eol);
       if (trimmed !== text) { text = trimmed; changed = true; }
     }
   }
@@ -102,35 +106,35 @@ interface ImportBlock {
   lines: string[];
 }
 
-function sortImports(text: string, languageId: string): string {
-  const lines = text.split('\n');
+function sortImports(text: string, languageId: string, eol: string): string {
+  const lines = text.split(/\r?\n/);
 
   if (['typescript', 'javascript', 'typescriptreact', 'javascriptreact'].includes(languageId)) {
-    return sortEsImports(lines);
+    return sortEsImports(lines, eol);
   }
   if (languageId === 'python') {
-    return sortPythonImports(lines);
+    return sortPythonImports(lines, eol);
   }
   if (languageId === 'csharp') {
-    return sortCSharpUsings(lines);
+    return sortCSharpUsings(lines, eol);
   }
   if (['java', 'kotlin'].includes(languageId)) {
-    return sortJavaImports(lines);
+    return sortJavaImports(lines, eol);
   }
   return text;
 }
 
-function sortEsImports(lines: string[]): string {
+function sortEsImports(lines: string[], eol: string): string {
   // Find contiguous blocks of import lines at the top of the file
   // (skip leading comments / blank lines, then collect imports)
   const blocks = findImportBlocks(lines, /^\s*import\s+/);
-  return applyBlockSort(lines, blocks);
+  return applyBlockSort(lines, blocks, eol);
 }
 
-function sortPythonImports(lines: string[]): string {
+function sortPythonImports(lines: string[], eol: string): string {
   // Separate `import X` and `from X import Y` into two groups, sort each
   const importBlocks = findImportBlocks(lines, /^\s*(import|from)\s+/);
-  return applyBlockSort(lines, importBlocks, (a, b) => {
+  return applyBlockSort(lines, importBlocks, eol, (a, b) => {
     // stdlib-style: `import` before `from`
     const aIsFrom = a.trimStart().startsWith('from');
     const bIsFrom = b.trimStart().startsWith('from');
@@ -139,9 +143,9 @@ function sortPythonImports(lines: string[]): string {
   });
 }
 
-function sortCSharpUsings(lines: string[]): string {
+function sortCSharpUsings(lines: string[], eol: string): string {
   const blocks = findImportBlocks(lines, /^\s*using\s+/);
-  return applyBlockSort(lines, blocks, (a, b) => {
+  return applyBlockSort(lines, blocks, eol, (a, b) => {
     // System.* namespaces first
     const aIsSys = /using System/.test(a);
     const bIsSys = /using System/.test(b);
@@ -150,9 +154,9 @@ function sortCSharpUsings(lines: string[]): string {
   });
 }
 
-function sortJavaImports(lines: string[]): string {
+function sortJavaImports(lines: string[], eol: string): string {
   const blocks = findImportBlocks(lines, /^\s*import\s+/);
-  return applyBlockSort(lines, blocks);
+  return applyBlockSort(lines, blocks, eol);
 }
 
 function findImportBlocks(
@@ -197,9 +201,10 @@ function findImportBlocks(
 function applyBlockSort(
   lines: string[],
   blocks: ImportBlock[],
+  eol: string,
   compareFn?: (a: string, b: string) => number
 ): string {
-  if (blocks.length === 0) { return lines.join('\n'); }
+  if (blocks.length === 0) { return lines.join(eol); }
   const result = [...lines];
   for (const block of blocks) {
     const sorted = [...block.lines].sort(compareFn ?? ((a, b) => a.localeCompare(b)));
@@ -207,7 +212,7 @@ function applyBlockSort(
       result[block.startLine + i] = sorted[i];
     }
   }
-  return result.join('\n');
+  return result.join(eol);
 }
 
 // ── File Header ─────────────────────────────────────────────────────────────

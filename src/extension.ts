@@ -14,9 +14,9 @@ export function activate(context: vscode.ExtensionContext): void {
   // ── Register commands ──────────────────────────────────────────────────
 
   context.subscriptions.push(
-    vscode.commands.registerCommand('codemaiden.cleanupDocument', () => {
+    vscode.commands.registerCommand('codemaiden.cleanupDocument', async () => {
       const editor = vscode.window.activeTextEditor;
-      if (editor) { runCleanup(editor.document, true); }
+      if (editor) { await runCleanup(editor.document, true); }
     }),
 
     vscode.commands.registerCommand('codemaiden.cleanupAllDocuments', async () => {
@@ -37,13 +37,21 @@ export function activate(context: vscode.ExtensionContext): void {
       );
     }),
 
-    vscode.commands.registerCommand('codemaiden.sortImports', () => {
+    vscode.commands.registerCommand('codemaiden.sortImports', async () => {
       const editor = vscode.window.activeTextEditor;
       if (!editor) { return; }
       const doc = editor.document;
-      const opts = getCleanupOptions();
-      // Force sort imports regardless of config
-      const forced = { ...opts, sortImports: true };
+      const opts = getCleanupOptions(doc);
+      // This command only sorts imports; it must not run unrelated cleanup rules.
+      const forced = {
+        ...opts,
+        formatDocument: false,
+        removeTrailingWhitespace: false,
+        ensureFinalNewline: false,
+        removeMultipleBlankLines: false,
+        sortImports: true,
+        fileHeader: { ...opts.fileHeader, enabled: false },
+      };
       const edits = buildCleanupEdits(doc, forced);
       if (edits.length === 0) {
         vscode.window.showInformationMessage('CodeMaiden: Imports already sorted.');
@@ -51,9 +59,9 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       const wsEdit = new vscode.WorkspaceEdit();
       wsEdit.set(doc.uri, edits);
-      vscode.workspace.applyEdit(wsEdit).then(() => {
+      if (await vscode.workspace.applyEdit(wsEdit)) {
         vscode.window.showInformationMessage('CodeMaiden: Imports sorted.');
-      });
+      }
     }),
 
     vscode.commands.registerCommand('codemaiden.removeUnusedImports', async () => {
@@ -89,14 +97,11 @@ export function activate(context: vscode.ExtensionContext): void {
   // ── Auto cleanup on save ───────────────────────────────────────────────
 
   context.subscriptions.push(
-    vscode.workspace.onWillSaveTextDocument(async (event) => {
-      if (!statusBar.isAutoCleanupEnabled) { return; }
+    vscode.workspace.onWillSaveTextDocument((event) => {
+      if (!isAutoCleanupEnabled(event.document)) { return; }
       if (shouldSkip(event.document)) { return; }
 
-      const edits = buildCleanupEdits(event.document, getCleanupOptions());
-      if (edits.length > 0) {
-        event.waitUntil(Promise.resolve(edits));
-      }
+      event.waitUntil(buildFormattedCleanupEdits(event.document));
     })
   );
 
@@ -135,8 +140,7 @@ async function runCleanup(
   const filename = document.fileName.split(/[\\/]/).pop() ?? document.fileName;
   statusBar.showRunning(filename);
 
-  const opts = getCleanupOptions();
-  const edits = buildCleanupEdits(document, opts);
+  const edits = await buildFormattedCleanupEdits(document);
 
   if (edits.length === 0) {
     statusBar.showDone(filename, 0);
@@ -163,10 +167,82 @@ async function runCleanup(
   return success ? edits.length : 0;
 }
 
+async function buildFormattedCleanupEdits(
+  document: vscode.TextDocument
+): Promise<vscode.TextEdit[]> {
+  const options = getCleanupOptions(document);
+  let sourceText = document.getText();
+
+  if (options.formatDocument) {
+    try {
+      const formatEdits = await vscode.commands.executeCommand<vscode.TextEdit[]>(
+        'vscode.executeFormatDocumentProvider',
+        document.uri,
+        getFormattingOptions(document)
+      );
+      if (formatEdits?.length) {
+        sourceText = applyTextEdits(document, sourceText, formatEdits);
+      }
+    } catch (error) {
+      console.warn('CodeMaiden: Document formatting failed; continuing cleanup.', error);
+    }
+  }
+
+  return buildCleanupEdits(document, options, sourceText);
+}
+
+function getFormattingOptions(document: vscode.TextDocument): vscode.FormattingOptions {
+  const editor = vscode.window.visibleTextEditors.find(
+    candidate => candidate.document.uri.toString() === document.uri.toString()
+  );
+  const editorConfig = vscode.workspace.getConfiguration('editor', document.uri);
+  const configuredTabSize = editorConfig.get<number | string>('tabSize', 4);
+  const configuredInsertSpaces = editorConfig.get<boolean | string>('insertSpaces', true);
+
+  return {
+    tabSize: typeof editor?.options.tabSize === 'number'
+      ? editor.options.tabSize
+      : typeof configuredTabSize === 'number' ? configuredTabSize : 4,
+    insertSpaces: typeof editor?.options.insertSpaces === 'boolean'
+      ? editor.options.insertSpaces
+      : typeof configuredInsertSpaces === 'boolean' ? configuredInsertSpaces : true,
+  };
+}
+
+function applyTextEdits(
+  document: vscode.TextDocument,
+  sourceText: string,
+  edits: readonly vscode.TextEdit[]
+): string {
+  const offsetEdits = edits.map(edit => ({
+    start: document.offsetAt(edit.range.start),
+    end: document.offsetAt(edit.range.end),
+    newText: edit.newText,
+  })).sort((a, b) => b.start - a.start || b.end - a.end);
+
+  let result = sourceText;
+  let nextStart = sourceText.length;
+  for (const edit of offsetEdits) {
+    if (edit.start < 0 || edit.end < edit.start || edit.end > sourceText.length ||
+        edit.end > nextStart) {
+      throw new Error('Formatting provider returned invalid or overlapping edits.');
+    }
+    result = result.slice(0, edit.start) + edit.newText + result.slice(edit.end);
+    nextStart = edit.start;
+  }
+  return result;
+}
+
 function shouldSkip(document: vscode.TextDocument): boolean {
   if (SKIP_SCHEMES.has(document.uri.scheme)) { return true; }
   const allowedLangs: string[] = vscode.workspace
-    .getConfiguration('codemaiden')
+    .getConfiguration('codemaiden', document.uri)
     .get('cleaning.languages', []);
   return allowedLangs.length > 0 && !allowedLangs.includes(document.languageId);
+}
+
+function isAutoCleanupEnabled(document: vscode.TextDocument): boolean {
+  return vscode.workspace
+    .getConfiguration('codemaiden', document.uri)
+    .get('autoCleanupOnSave', true);
 }

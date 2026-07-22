@@ -5,7 +5,7 @@ Visual Studio转VSCode时候，因习惯了CodeMaid格式化功能，碍于没�
 
 > VS Code 代码清理与整理插件，来源于 Visual Studio 经典插件 [CodeMaid](https://github.com/codecadwallader/codemaid)。
 
-自动清理尾部空白、折叠多余空行、排序导入语句、插入文件头注释——在保存时自动执行，或通过命令手动触发。
+自动格式化对齐代码、清理尾部空白、折叠多余空行、排序导入语句、插入文件头注释——默认在保存时自动执行，也可通过命令手动触发。
 
 ---
 
@@ -17,6 +17,7 @@ Visual Studio转VSCode时候，因习惯了CodeMaid格式化功能，碍于没�
 
 | 清理项 | 默认状态 | 配置项 |
 |--------|----------|--------|
+| 使用当前语言格式化器对齐代码 | ✅ 开启 | `codemaiden.cleaning.formatDocument` |
 | 删除行尾空白 | ✅ 开启 | `codemaiden.cleaning.removeTrailingWhitespace` |
 | 折叠连续空行 | ✅ 开启 | `codemaiden.cleaning.removeMultipleBlankLines` |
 | 确保文件末尾有换行 | ✅ 开启 | `codemaiden.cleaning.ensureFinalNewline` |
@@ -45,7 +46,9 @@ Visual Studio转VSCode时候，因习惯了CodeMaid格式化功能，碍于没�
 
 ### 保存时自动清理
 
-点击右下角状态栏的 **✦ CodeMaiden** 按钮，可切换"保存时自动清理"开关。也可在命令面板中执行 **CodeMaiden: Toggle Auto Cleanup on Save**。
+插件启动后默认开启“保存时自动清理”，保存文件时会先调用该语言当前选定的 VS Code 格式化器对齐代码，再执行清理规则。若该语言没有可用格式化器，仍会正常执行其他清理规则。
+
+点击右下角状态栏的 **✦ CodeMaiden ON** 按钮可关闭或重新开启，也可在命令面板中执行 **CodeMaiden: Toggle Auto Cleanup on Save**。
 
 ### 文件头注释
 
@@ -94,8 +97,11 @@ TypeScript、JavaScript、TSX、JSX、C#、Python、Java、Go、Rust、C/C++、H
 
 ```jsonc
 {
-  // 保存时自动执行清理（默认关闭）
-  "codemaiden.autoCleanupOnSave": false,
+  // 保存时自动执行格式化和清理（默认开启）
+  "codemaiden.autoCleanupOnSave": true,
+
+  // 使用当前语言已安装并选定的格式化器自动对齐代码
+  "codemaiden.cleaning.formatDocument": true,
 
   // ── 清理选项 ─────────────────────────────────
   // 删除每行末尾的多余空格和 Tab

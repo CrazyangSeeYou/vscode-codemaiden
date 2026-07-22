@@ -100,8 +100,13 @@
       "properties": {
         "codemaiden.autoCleanupOnSave": {
           "type": "boolean",
-          "default": false,
+          "default": true,
           "description": "Automatically run cleanup when saving a file."
+        },
+        "codemaiden.cleaning.formatDocument": {
+          "type": "boolean",
+          "default": true,
+          "description": "Format and align code with the active language formatter during cleanup."
         },
         "codemaiden.cleaning.removeTrailingWhitespace": {
           "type": "boolean",
@@ -161,7 +166,8 @@
   "scripts": {
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./",
-    "watch": "tsc -watch -p ./"
+    "watch": "tsc -watch -p ./",
+    "test": "npm run compile && node test/cleaner.test.js"
   },
   "devDependencies": {
     "@types/node": "^18.0.0",
